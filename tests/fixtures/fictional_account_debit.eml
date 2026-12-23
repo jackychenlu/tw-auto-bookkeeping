@@ -1,0 +1,12 @@
+From: alert@fictional-bank.example
+To: reader@example.com
+Subject: 【虛構銀行】帳戶扣款通知
+Date: Sat, 05 Dec 2026 07:00:00 +0800
+Message-ID: <account_debit@example.com>
+MIME-Version: 1.0
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: 8bit
+
+您的帳戶（末四碼 0000）於 2026/12/05 扣款新台幣 1,200 元，
+項目：範例電信費自動扣繳。扣款後餘額：新台幣 98,765 元（虛構）。
+本信件為虛構範例，請勿回覆。

@@ -1,0 +1,13 @@
+From: service@fictional-shop.example
+To: reader@example.com
+Subject: 【虛構商店】會員消費通知
+Date: Tue, 08 Dec 2026 08:00:00 +0800
+Message-ID: <unknown@example.com>
+MIME-Version: 1.0
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: 8bit
+
+親愛的王範例您好：
+您在虛構商店購物，卡號 4000-1234-5678-0000，身分證 A123456789，
+餘額：NT$54,321，聯絡 0912345678，查詢 https://fictional-shop.example/o?token=abc。
+本信件為虛構範例，請勿回覆。
