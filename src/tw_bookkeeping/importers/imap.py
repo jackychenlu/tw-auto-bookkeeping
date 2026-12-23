@@ -102,9 +102,10 @@ def read(
     days: int,
     connect: Callable[[str], imaplib.IMAP4] = connect,
 ) -> Iterator[EmailMessage]:
-    if not (settings.host and settings.username and settings.app_password):
-        raise BookError("config.toml 的 [imap] 要填 host、username 和 app_password")
-    box = _login(settings, connect)
+    password = settings.password()
+    if not (settings.host and settings.username and password):
+        raise BookError("config.toml 的 [imap] 要填 host、username，以及 app_password 或 app_password_env")
+    box = _login(settings, password, connect)
     try:
         _ok(box.select("INBOX", readonly=True))
         since = datetime.now(TAIPEI) - timedelta(days=days)
@@ -126,7 +127,7 @@ def read(
             box.logout()
 
 
-def _login(settings: Imap, connect: Callable[[str], imaplib.IMAP4]) -> imaplib.IMAP4:
+def _login(settings: Imap, password: str, connect: Callable[[str], imaplib.IMAP4]) -> imaplib.IMAP4:
     """The errors of imaplib can quote the command, so they are never shown."""
     for attempt in range(1, ATTEMPTS + 1):
         try:
@@ -136,7 +137,7 @@ def _login(settings: Imap, connect: Callable[[str], imaplib.IMAP4]) -> imaplib.I
                 raise BookError(f"連不上 {settings.host}：{type(e).__name__}", 1) from None
             continue
         try:
-            box.login(settings.username, settings.app_password)
+            box.login(settings.username, password)
             return box
         except (imaplib.IMAP4.error, OSError, UnicodeEncodeError):
             # not tried again: repeated failures can lock the account

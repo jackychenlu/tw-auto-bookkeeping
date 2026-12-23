@@ -1,5 +1,11 @@
 # 變更紀錄
 
+## 未發布
+
+- 新增 `tw-book backup` 和 `tw-book restore`；`purge --all` 會一起刪除資料目錄裡的備份
+- IMAP 密碼可以改從環境變數讀取（`app_password_env`）
+- 新增參與開發、安全性回報與新通知格式的說明；移除 `ISSUE.md`，進度改看 GitHub issue
+
 ## 1.0.0
 
 第一個版本。

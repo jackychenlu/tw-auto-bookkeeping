@@ -54,7 +54,9 @@ tw-book report --out 月報.html
 | `tw-book rules list` | 列出自己的規則和全部類別 |
 | `tw-book report --month 2026-12 --out 月報.html` | 離線月報 |
 | `tw-book export --format csv --out 帳本.csv` | 匯出全部交易，也可以用 `json` |
-| `tw-book purge --all` | 永久刪除全部資料 |
+| `tw-book backup --out 資料夾` | 備份整本帳 |
+| `tw-book restore 備份檔` | 用備份取代現在的帳本 |
+| `tw-book purge --all` | 永久刪除全部資料，包括資料目錄裡的備份 |
 
 都可以加 `--data-dir 路徑` 換資料目錄。結束碼：`0` 成功、`1` 系統錯誤、`2` 用法或資料有誤。
 
@@ -76,12 +78,31 @@ tw-book report --out 月報.html
 | 授權後 4–7 天才請款，或其中一封沒寫卡號 | 分開記，並問你 |
 | 退款 | 不合併，以負數沖銷 |
 
+## 備份
+
+```bash
+tw-book backup --out /Volumes/外接磁碟/帳本備份
+tw-book restore /Volumes/外接磁碟/帳本備份/bookkeeping-20261223-120000.db
+```
+
+建議**每次匯入一個月的通知後備份一次**，升級這個工具之前也備份一次。
+
+- 備份包含交易、待確認的項目和記住的商家，不包含 `config.toml` 和 `rules.toml`。
+- 不加 `--out` 會放在 `~/.tw-auto-bookkeeping/backups`。和帳本在同一個磁碟，磁碟壞了會一起不見。
+- 還原前會先檢查備份檔，損毀的不會用；現在的帳本會先存成一份備份。還原時請先關掉其他正在執行的 `tw-book`。
+- 備份**沒有加密**，和帳本一樣要保管好。舊的備份不會自動刪除。
+
 ## 選用功能
 
 兩個都預設關閉，在 `~/.tw-auto-bookkeeping/config.toml` 設定。
 
 - **本地 LLM 分類**：規則認不得的商家，交給這台電腦上的 [Ollama](https://ollama.com) 猜。只送商家名稱和金額範圍；位址只能是本機，會在雲端執行的模型會被拒絕。
-- **讀取信箱（IMAP）**：只讀收件匣中主旨符合的信，不下載附件，也不更動信箱。請用應用程式密碼。
+- **讀取信箱（IMAP）**：只讀收件匣中主旨符合的信，不下載附件，也不更動信箱。請用應用程式密碼，放在下面其中一個地方：
+
+| 做法 | 優點 | 缺點 |
+|---|---|---|
+| `app_password` 寫在設定檔 | 簡單，排程也能用 | 明文存在磁碟上，會跟著進到系統備份或同步資料夾 |
+| `app_password_env` 填環境變數的名稱 | 設定檔沒有密碼，可以搭配密碼管理工具 | 每次執行前要先設定；寫進 `.zshrc` 的話，一樣是明文存在磁碟上 |
 
 ## 隱私
 
@@ -98,7 +119,7 @@ uv sync
 uv run ruff check . && uv run mypy && uv run pytest
 ```
 
-規格在 [SPEC.md](SPEC.md)。**請不要在 issue 或 PR 貼上真實的通知。**
+參與開發請看 [CONTRIBUTING.md](CONTRIBUTING.md)，規格在 [SPEC.md](SPEC.md)。**請不要在 issue 或 PR 貼上真實的通知。**
 
 ## 授權
 

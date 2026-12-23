@@ -212,6 +212,29 @@ def test_login_problems_never_show_the_password():
         list(imap.read(Imap(), KEYWORDS, 35, offline))
 
 
+def test_password_from_the_environment(monkeypatch):
+    used = []
+
+    class Remembers(Server):
+        def login(self, user, password):
+            used.append(password)
+            return super().login(user, password)
+
+    settings = Imap(host="imap.example.com", username="reader", app_password_env="TW_BOOK_TEST")
+    monkeypatch.delenv("TW_BOOK_TEST", raising=False)
+    with pytest.raises(BookError, match="TW_BOOK_TEST"):
+        list(imap.read(settings, KEYWORDS, 35, lambda host: Remembers()))
+    monkeypatch.setenv("TW_BOOK_TEST", "made-up-password")
+    list(imap.read(settings, KEYWORDS, 35, lambda host: Remembers()))
+    assert used == ["made-up-password"]
+    with pytest.raises(BookError, match="只能填一個"):
+        settings.model_copy(update={"app_password": "x"}).password()
+    # someone pasted the password itself
+    with pytest.raises(BookError) as e:
+        Imap(app_password_env="abcd efgh ijkl mnop").password()
+    assert "abcd" not in str(e.value)
+
+
 def test_connection_lost_midway():
     class Drops(Server):
         def uid(self, command, *args):

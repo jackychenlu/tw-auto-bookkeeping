@@ -1,5 +1,6 @@
 import os
 import re
+import sqlite3
 import sys
 
 import pytest
@@ -161,6 +162,106 @@ def test_imap(run, home, monkeypatch):
     assert [days for _, days in seen] == [7, 35]
     config = load_config(DataDir(home))
     assert config.imap.confirmed and config.imap.app_password == "made-up"
+
+
+def test_imap_without_a_password_in_the_file(run, home, monkeypatch):
+    run("init")
+    configure(home, enabled="true", host='"imap.example.com"', username='"reader"', app_password_env='"TW_BOOK_TEST"')
+    (home / "config.toml").chmod(0o644)  # nothing secret in it
+    seen = []
+    monkeypatch.setattr(imap, "read", lambda settings, keywords, days: seen.append(settings.password()) or iter(()))
+    monkeypatch.delenv("TW_BOOK_TEST", raising=False)
+    assert "TW_BOOK_TEST" in run("imap", code=2)
+    monkeypatch.setenv("TW_BOOK_TEST", "made-up")
+    out = run("imap", input="yes\n")
+    assert "從環境變數讀取" in out and "made-up" not in out
+    assert seen == ["made-up"]
+
+
+def test_backup_and_restore(run, home, tmp_path):
+    run("init")
+    run("import", *eml("card_purchase", "account_debit", "unknown"))
+    run("rules", "add", "範例咖啡店", "人情/禮金")
+    before = [run("list"), run("summary"), run("rules", "list")]
+    assert "同一個磁碟" in run("backup")
+    assert "同一個磁碟" not in run("backup", "--out", str(tmp_path / "disk"))
+    (inside,) = (home / "backups").iterdir()
+    (outside,) = (tmp_path / "disk").iterdir()
+    assert re.fullmatch(r"bookkeeping-\d{8}-\d{6}\.db", outside.name)
+    if os.name == "posix":
+        assert inside.stat().st_mode & 0o777 == outside.stat().st_mode & 0o777 == 0o600
+
+    run("import", *eml("epayment"))
+    changed = run("list")
+    assert changed != before[0]
+    assert "原本的帳本留在" in run("restore", str(outside))
+    assert [run("list"), run("summary"), run("rules", "list")] == before
+    # the book from before the restore is still there
+    (kept,) = (home / "backups").glob("*before-restore*")
+    run("restore", str(kept))
+    assert run("list") == changed
+
+    out = run("purge", "--all", input="DELETE\n")
+    assert inside.name in out and not home.exists() and outside.exists()
+    # on a new computer
+    assert "原本的帳本" not in run("restore", str(outside))
+    assert run("list") == before[0]
+
+
+def test_bad_backups_change_nothing(run, home, tmp_path):
+    run("init")
+    run("import", *eml("card_purchase", "account_debit"))
+    run("backup", "--out", str(tmp_path))
+    (good,) = tmp_path.glob("bookkeeping-*.db")
+    before = (home / "bookkeeping.db").read_bytes()
+    data = good.read_bytes()
+
+    def refused(content, text, code):
+        bad = tmp_path / "bad.db"
+        bad.write_bytes(content)
+        assert text in run("restore", str(bad), code=code)
+        assert (home / "bookkeeping.db").read_bytes() == before
+        assert not list((home / "backups").iterdir()) and not (home / "bookkeeping.db.part").exists()
+
+    refused(b"not a database" * 500, "讀不出來", 1)
+    refused(data[: len(data) // 2], "損毀", 1)
+    refused(data[:8192] + b"\xff" * 8192 + data[16384:], "損毀", 1)
+    refused(b"", "不是這個工具的帳本", 2)
+    newer = tmp_path / "newer.db"
+    newer.write_bytes(data)
+    db = sqlite3.connect(newer)
+    db.execute("PRAGMA user_version = 99")
+    db.close()
+    refused(newer.read_bytes(), "版本是 99", 2)
+    assert "找不到檔案" in run("restore", str(tmp_path / "none.db"), code=2)
+
+
+def test_restore_over_a_damaged_book(run, home, tmp_path):
+    run("init")
+    run("import", *eml("card_purchase"))
+    before = run("list")
+    run("backup", "--out", str(tmp_path))
+    (good,) = tmp_path.glob("bookkeeping-*.db")
+    (home / "bookkeeping.db").write_bytes(b"damaged" * 1000)
+    (home / "bookkeeping.db-journal").write_bytes(b"old journal")
+    assert "tw-book restore" in run("list", code=1)
+    run("restore", str(good))
+    assert run("list") == before
+    (kept,) = (home / "backups").glob("*.db")
+    assert kept.read_bytes() == b"damaged" * 1000
+    assert not (home / "bookkeeping.db-journal").exists()
+
+
+def test_restore_waits_for_other_programs(run, home, tmp_path):
+    run("init")
+    run("backup", "--out", str(tmp_path))
+    (good,) = tmp_path.glob("bookkeeping-*.db")
+    other = sqlite3.connect(home / "bookkeeping.db", isolation_level=None)
+    other.execute("BEGIN EXCLUSIVE")
+    assert "其他程式" in run("restore", str(good), code=1)
+    other.execute("ROLLBACK")
+    other.close()
+    run("summary")
 
 
 def test_local_model_must_be_local(run, home):

@@ -28,7 +28,7 @@ from .importers import eml, imap, import_messages, mbox, paste, table
 from .masking import mask_sensitive
 from .models import TAIPEI, BookError, ImportSummary, ParsedTransaction, Transaction, TxType, money
 from .parsers.base import normalize_merchant, parse_amount, parse_datetime_tw
-from .storage import Pending, Store
+from .storage import Pending, Store, restore_backup
 
 app = typer.Typer(
     help="把銀行與信用卡通知變成本機帳本。資料只留在這台電腦。",
@@ -173,13 +173,19 @@ def imap_(
         settings, general = book.config.imap, book.config.general
         if not settings.enabled:
             raise BookError(f"IMAP 沒有啟用。要用的話，請在 {book.data.config} 的 [imap] 填好設定並改成 enabled = true")
-        if too_open(book.data.config):
+        if settings.app_password and too_open(book.data.config):
             raise BookError(f"設定檔裡有密碼，但其他人也讀得到。請先執行 chmod 600 {book.data.config}")
+        settings.password()  # a mistake here is reported before any question is asked
         if not settings.confirmed:
+            kept = (
+                "- 密碼從環境變數讀取，不寫進設定檔"
+                if settings.app_password_env
+                else "- 密碼存在 config.toml，沒有加密，能用你帳號的程式都讀得到"
+            )
             typer.echo(
                 "第一次使用請確認：\n"
                 "- 請用「應用程式密碼」，不要用主密碼；不用時可以到信箱的安全設定撤銷\n"
-                "- 密碼存在 config.toml，沒有加密，能用你帳號的程式都讀得到\n"
+                f"{kept}\n"
                 f"- 只讀收件匣最近 {days} 天、主旨含「{'、'.join(general.subject_keywords)}」的信，"
                 "不下載附件，也不會更動信箱"
             )
@@ -385,12 +391,53 @@ def _write(path: Path, text: str) -> None:
     typer.echo(f"已寫到 {path}")
 
 
+def _backup_path(folder: Path, label: str = "") -> Path:
+    folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+    stem = f"bookkeeping-{label}{datetime.now(TAIPEI):%Y%m%d-%H%M%S}"
+    path, count = folder / f"{stem}.db", 1
+    while path.exists():
+        count += 1
+        path = folder / f"{stem}-{count}.db"
+    return path
+
+
 @app.command()
-def purge(
-    all_: Annotated[bool, typer.Option("--all", help="刪除帳本、設定和規則")] = False,
+def backup(
+    out: Annotated[Path | None, typer.Option("--out", help="放備份的資料夾，預設是資料目錄裡的 backups")] = None,
     data_dir: DirOption = DEFAULT_DIR,
 ) -> None:
-    """永久刪除全部資料，沒有備份。"""
+    """備份整本帳，檔名含日期時間。"""
+    with _book(data_dir) as book:
+        path = _backup_path(out.expanduser() if out else book.data.backups)
+        book.store.backup(path)
+        typer.echo(f"已備份到 {path}，內容檢查正常\n不包含 config.toml 和 rules.toml")
+        if not out:
+            typer.echo("備份和帳本在同一個磁碟，磁碟壞了會一起不見。可以用 --out 存到外接磁碟")
+
+
+@app.command()
+def restore(
+    file: Annotated[Path, typer.Argument(help="tw-book backup 產生的檔案")],
+    data_dir: DirOption = DEFAULT_DIR,
+) -> None:
+    """用備份取代現在的帳本。現在的帳本會先備份。"""
+    if not file.expanduser().is_file():
+        raise BookError(f"找不到檔案 {file}")
+    data = DataDir(data_dir.expanduser())
+    data.path.mkdir(mode=0o700, parents=True, exist_ok=True)
+    aside = _backup_path(data.backups, "before-restore-")
+    existed = restore_backup(file.expanduser(), data.db, data.part, aside)
+    typer.echo(f"已還原 {file}")
+    if existed:
+        typer.echo(f"原本的帳本留在 {aside}")
+
+
+@app.command()
+def purge(
+    all_: Annotated[bool, typer.Option("--all", help="刪除帳本、設定、規則和備份")] = False,
+    data_dir: DirOption = DEFAULT_DIR,
+) -> None:
+    """永久刪除全部資料，包括資料目錄裡的備份。"""
     if not all_:
         raise BookError("要刪除全部資料，請加上 --all")
     data = DataDir(data_dir.expanduser())
@@ -404,10 +451,14 @@ def purge(
     for f in files:
         f.unlink()
     try:
+        if data.backups.exists():
+            data.backups.rmdir()
         data.path.rmdir()
     except OSError:
         typer.echo(f"{data.path} 裡還有其他檔案，資料夾留著")
-    typer.echo("已刪除。你自己匯出的檔案、月報，以及系統備份（例如 Time Machine）裡的副本要自行處理")
+    typer.echo(
+        "已刪除。你自己匯出的檔案、月報、用 --out 存到別處的備份，以及系統備份（例如 Time Machine）裡的副本要自行處理"
+    )
 
 
 @rules_app.command("list")

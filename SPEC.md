@@ -39,6 +39,9 @@
 - `raw_hash` 由日期、主旨和內文算出，同一封信從檔案或信箱匯入都認得。
 - IMAP 先抓主旨再在本機比對，不用伺服器的中文搜尋（支援程度不一）。指令是 `tw-book imap`。
 - 時區固定 UTC+8，沒有設定項。
+- 新增 `tw-book backup` 和 `tw-book restore`。備份用 SQLite 的線上備份，寫完檢查完整性，權限 0600，預設放在資料目錄的 `backups/`。還原前先檢查備份的完整性、資料表和版本，再把現在的帳本存成一份備份；檢查沒過就什麼都不動。
+- 只有使用者執行 `backup` 或 `restore` 才會產生備份。`purge --all` 連 `backups/` 裡的備份一起刪除，並提醒使用者自行處理存到別處的備份，所以 §9 第 7 點仍然成立。
+- IMAP 密碼可以改放環境變數，`app_password_env` 填變數名稱。和 `app_password` 只能填一個。
 - `tw-book import` 可以還原自己匯出的 CSV。待確認的通知不是交易，不會匯出。
 - 新增格式 E（信用卡請款通知），用來測試授權和請款的合併：
 
@@ -92,7 +95,6 @@ Subject: 【虛構銀行】信用卡請款通知
 tw-auto-bookkeeping/
 ├── README.md
 ├── SPEC.md
-├── ISSUE.md
 ├── LICENSE
 ├── .gitignore
 ├── pyproject.toml

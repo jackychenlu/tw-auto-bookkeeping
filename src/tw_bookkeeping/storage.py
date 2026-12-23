@@ -3,10 +3,11 @@
 import hashlib
 import hmac
 import os
+import re
 import secrets
 import sqlite3
 from collections.abc import Iterator, Sequence
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from dataclasses import dataclass, fields
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -88,6 +89,8 @@ CREATE TABLE merchant_rules (
 CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 """
 
+TABLES = set(re.findall(r"CREATE TABLE (\w+)", SCHEMA))
+
 Outcome = Literal["added", "merged", "suspect", "pending", "already_imported"]
 
 
@@ -114,6 +117,60 @@ def _transaction(row: sqlite3.Row) -> Transaction:
     return Transaction(**values)
 
 
+def _copy(source: sqlite3.Connection, target: Path, name: Path) -> None:
+    """A checked copy that only its owner can read. When the source is no good, no file is left behind."""
+    os.close(os.open(target, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600))
+    try:
+        with closing(sqlite3.connect(target)) as db:
+            source.backup(db)
+            if db.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
+                raise BookError(f"{name} 已經損毀", 1)
+            if not {r[0] for r in db.execute("SELECT name FROM sqlite_master")} >= TABLES:
+                raise BookError(f"{name} 不是這個工具的帳本")
+            version = db.execute("PRAGMA user_version").fetchone()[0]
+            if version != SCHEMA_VERSION:
+                raise BookError(f"{name} 的版本是 {version}，這個程式需要 {SCHEMA_VERSION}")
+    except BaseException as e:
+        target.unlink()
+        if isinstance(e, sqlite3.DatabaseError):
+            raise BookError(f"{name} 讀不出來，可能已經損毀（{e}）", 1) from e
+        raise
+
+
+def restore_backup(backup: Path, path: Path, part: Path, aside: Path) -> bool:
+    """Puts a backup in place of the book at `path`; what was there is kept as `aside`. Returns whether there was
+    a book. The backup is copied to `part` and checked first, so a bad one changes nothing."""
+    try:
+        source = sqlite3.connect(f"{backup.resolve().as_uri()}?mode=ro", uri=True, timeout=5)
+    except sqlite3.DatabaseError as e:
+        raise BookError(f"讀不到 {backup}（{e}）") from e
+    part.unlink(missing_ok=True)  # left by a run that was interrupted
+    with closing(source):
+        _copy(source, part, backup)
+    existed = path.exists()
+    try:
+        if existed:
+            _set_aside(path, aside)
+        os.replace(part, path)
+    finally:
+        part.unlink(missing_ok=True)
+    return existed
+
+
+def _set_aside(path: Path, aside: Path) -> None:
+    try:
+        store = Store(path)
+        with closing(store):
+            store.backup(aside)
+    except BookError as e:
+        if "locked" in str(e.__cause__):
+            raise BookError("帳本正被其他程式使用，請先關掉再還原", 1) from e
+        # a damaged book cannot be copied through SQLite. Its journal belongs to it and must not meet the new book
+        for suffix in ("", "-journal", "-wal", "-shm"):
+            if (file := Path(f"{path}{suffix}")).exists():
+                os.replace(file, f"{aside}{suffix}")
+
+
 class Store:
     def __init__(self, path: Path) -> None:
         if not path.exists():
@@ -127,9 +184,12 @@ class Store:
             version = self.db.execute("PRAGMA user_version").fetchone()[0]
         except sqlite3.DatabaseError as e:
             raise BookError(
-                f"帳本打不開（{e}）。可能損毀，或正被其他程式使用。請先把 {path} 複製一份備份，再處理原檔", 1
+                f"帳本打不開（{e}）。可能損毀，或正被其他程式使用。"
+                f"請先把 {path} 複製一份，再用 tw-book restore 還原之前的備份",
+                1,
             ) from e
         if version != SCHEMA_VERSION:
+            self.db.close()
             raise BookError(f"帳本的版本是 {version}，這個程式需要 {SCHEMA_VERSION}", 1)
 
     @classmethod
@@ -145,6 +205,10 @@ class Store:
 
     def close(self) -> None:
         self.db.close()
+
+    def backup(self, target: Path) -> None:
+        """Writes a checked copy. Raises FileExistsError rather than overwrite."""
+        _copy(self.db, target, self.path)
 
     @contextmanager
     def transaction(self) -> Iterator[None]:

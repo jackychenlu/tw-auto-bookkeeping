@@ -33,6 +33,8 @@ confirmed = false
 host = ""
 username = ""
 app_password = ""
+# 或者把密碼放在環境變數，這裡只寫變數的名稱，例如 "TW_BOOK_IMAP_PASSWORD"。兩個只能填一個
+app_password_env = ""
 """
 
 
@@ -57,6 +59,20 @@ class Imap(_Section):
     host: str = ""
     username: str = ""
     app_password: str = ""
+    app_password_env: str = ""
+
+    def password(self) -> str:
+        """From the file or from the environment. Messages never repeat a value: it may be the password itself."""
+        if self.app_password and self.app_password_env:
+            raise BookError("config.toml 的 app_password 和 app_password_env 只能填一個")
+        if not self.app_password_env:
+            return self.app_password
+        if not re.fullmatch(r"[A-Z_][A-Z0-9_]*", self.app_password_env):
+            raise BookError("app_password_env 要填環境變數的名稱（大寫英文、數字和底線），不是密碼本身")
+        value = os.environ.get(self.app_password_env, "").strip()
+        if not value:
+            raise BookError(f"環境變數 {self.app_password_env} 沒有設定，讀不到信箱密碼")
+        return value
 
 
 class Config(_Section):
@@ -71,11 +87,15 @@ class DataDir:
         self.config = path / "config.toml"
         self.db = path / "bookkeeping.db"
         self.rules = path / "rules.toml"
+        self.backups = path / "backups"
+        self.part = path / "bookkeeping.db.part"
 
     @property
     def files(self) -> list[Path]:
         """Everything this program writes here."""
-        return [self.config, self.rules, self.db, *(Path(f"{self.db}{s}") for s in ("-journal", "-wal", "-shm"))]
+        beside = (Path(f"{db}{s}") for db in (self.db, self.part) for s in ("-journal", "-wal", "-shm"))
+        backups = sorted(self.backups.glob("bookkeeping-*.db*"))
+        return [self.config, self.rules, self.db, self.part, *beside, *backups]
 
 
 def write_private(path: Path, text: str) -> None:
