@@ -1,0 +1,57 @@
+name: 新的通知格式
+description: 提供銀行、信用卡或電子支付的通知格式
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **這裡是公開的。請把內容全部換成自己編的，只保留版面和用字。**
+        完整說明在 [adding-a-parser](https://github.com/jackychenlu/tw-auto-bookkeeping/blob/main/docs/adding-a-parser.md)。
+        不小心貼了真實資料，請立刻刪除整個 issue 或聯絡維護者；只編輯的話，舊內容仍然看得到。
+  - type: checkboxes
+    attributes:
+      label: 虛構化檢查
+      options:
+        - label: 姓名與稱呼已刪除
+          required: true
+        - label: 卡號、帳號末四碼改成 0000
+          required: true
+        - label: 授權碼、訂單編號、交易序號改成 000000
+          required: true
+        - label: 日期、時間、金額、餘額、額度、點數都是自己編的
+          required: true
+        - label: 商家、分店、地點改成「範例…」
+          required: true
+        - label: 連結已刪除（真實連結常帶有識別碼）
+          required: true
+        - label: 沒有附上截圖或原始信件檔
+          required: true
+  - type: input
+    id: kind
+    attributes:
+      label: 通知的種類
+      description: 例如信用卡消費、請款、帳戶扣款、電子支付、退款
+    validations:
+      required: true
+  - type: textarea
+    id: sender
+    attributes:
+      label: 寄件網域與主旨
+      description: 寄件網域是公開資訊，可以寫真的；主旨裡的個人資料要換掉
+      placeholder: "notify@fictional-bank.example / 【虛構銀行】信用卡消費通知"
+    validations:
+      required: true
+  - type: textarea
+    id: body
+    attributes:
+      label: 虛構化之後的內文
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: fields
+    attributes:
+      label: 每個欄位的意思
+      description: 例如哪個日期是消費日、金額是不是含手續費
+    validations:
+      required: false
