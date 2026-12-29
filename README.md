@@ -9,6 +9,8 @@
   <img src="https://img.shields.io/badge/%E6%8E%88%E6%AC%8A-MIT-30363d?style=for-the-badge" alt="授權: MIT">
 </p>
 
+<h3><a href="README.en.md">English</a> | 繁體中文</h3>
+
 把銀行、信用卡、電子支付的<b>消費通知變成本機帳本</b>：<br>
 自動分類、合併重複通知、產生離線月報。
 
@@ -19,11 +21,6 @@
 <i>圖裡的商家和金額都是虛構的。</i>
 
 </div>
-
-> **English:** Turns Taiwanese bank, card and e-payment notices into a local account book. It categorises purchases,
-> merges several notices about the same purchase, and writes an offline monthly HTML report. No cloud, no telemetry;
-> card numbers, names and balances are masked and the original messages are not stored. The formats that ship with it
-> are made up; add a parser for your own bank.
 
 > [!IMPORTANT]
 > **內建的三種格式都是虛構的示範，還沒有任何真實銀行的格式。** 真實通知匯入後會列入待確認，可以在 `tw-book review` 手動輸入，或照 [docs/adding-a-parser.md](docs/adding-a-parser.md) 加上你的銀行，一種格式約 40 行。
