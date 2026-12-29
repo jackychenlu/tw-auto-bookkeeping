@@ -6,6 +6,7 @@
 - IMAP 密碼可以改從環境變數讀取（`app_password_env`）
 - 新增參與開發、安全性回報與新通知格式的說明；移除 `ISSUE.md`，進度改看 GitHub issue
 - 改寫 README：加上月報的畫面（虛構資料）、流程圖、環境需求與常見問題
+- 新增英文版 README（`README.en.md`），兩個版本互相連結
 
 ## 1.0.0
 
